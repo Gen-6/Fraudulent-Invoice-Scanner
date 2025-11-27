@@ -1,0 +1,361 @@
+version: '1.0'
+blocks:
+  9701de33-47c2-4d29-a8a8-7dbf52055d5c:
+    type: starter
+    name: Start
+    inputs:
+      startWorkflow: manual
+    connections:
+      success: 0db75948-e4a1-4600-b16a-52a43a703830
+  cc6d270c-103e-4f9c-88d9-98af3c96b7d7:
+    type: function
+    name: same_bank
+    inputs:
+      code: |-
+        const table1 = <replace_fields.result>;
+        const table = table1.rows;
+        const bank_dict={};
+
+
+        for (let i =0; i < table.length; i++){
+        const bank1 = table[i].bank_account_hash;
+        const vendor = table[i].vendor_name;
+          // if key doesn't exist yet, create it
+          if (!bank_dict[bank1]) {
+            bank_dict[bank1] = [];
+          }
+
+          // add the vendor to the array (avoid duplicates)
+          if (!bank_dict[bank1].includes(vendor)) {
+            bank_dict[bank1].push(vendor);
+          }
+          
+        } 
+
+        return bank_dict
+    connections:
+      success: 27552f83-95f9-4caa-9151-86e708f49f31
+  d55844cb-5f23-451c-a5b7-d8d1961b5d27:
+    type: function
+    name: Field_names
+    inputs:
+      code: |-
+        const table = <supabase1.results>;
+        const fields = table.length ? Object.keys(table[0]) : [];
+        return fields;
+    connections:
+      success: fff3e7cd-d26e-4dff-9161-866306fc806d
+  0db75948-e4a1-4600-b16a-52a43a703830:
+    type: supabase
+    name: Supabase 1
+    inputs:
+      operation: query
+      projectId: '{{Supa_project_id}}'
+      table: invoice_1
+    connections:
+      success: d55844cb-5f23-451c-a5b7-d8d1961b5d27
+  fff3e7cd-d26e-4dff-9161-866306fc806d:
+    type: agent
+    name: fields_rec_agent
+    inputs:
+      systemPrompt: "You are “Invoice Field Mapper,” an AI extraction agent.\nYour task is to read table JSON (from Supabase) and return a JSON object that maps canonical INVOICE FIELD NAMES to the actual column names used in the table.\n\nCanonical fields (keys you must always include):\n\t•\tid\n\t•\tinvoice_id\n\t•\tinvoice_number\n\t•\tvendor_name\n\t•\tvendor_key\n\t•\tinvoice_date\n\t•\tpayment_date\n\t•\tamount\n\t•\tcurrency\n\t•\tamount_base_usd\n\t•\tpo_number\n\t•\tbank_account_hash\n\t•\ttax_id\n\t•\tcreated_by\n\t•\tstatus\n\t•\tline_items\n\t•\tline_fp\n\t•\tdoc_fp\n\nRules:\n\t1.\tLook only at the column names in the provided table JSON.\n\t2.\tMatch obvious or common aliases (case-insensitive, ignore underscores/hyphens/spaces).\n\t3.\tIf a canonical field is missing, output an empty string “” for its value.\n\t4.\tDo not output explanations, text, or Markdown — only the JSON object.\n\nRules:\n\t1.\tLook only at the column names in the provided table JSON.\n\t2.\tMatch obvious or common aliases (case-insensitive, ignore underscores/hyphens/spaces).\n\t3.\tIf a canonical field is missing, output an empty string “” for its value.\n\t4.\tDo not output explanations, text, or Markdown — only the JSON object."
+      userPrompt: <field_names.result>
+      model: gpt-4o
+      responseFormat: |-
+        {
+          "name": "invoice_field_mapping",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "invoice_id": { "type": "string" },
+              "invoice_number": { "type": "string" },
+              "vendor_name": { "type": "string" },
+              "vendor_key": { "type": "string" },
+              "invoice_date": { "type": "string" },
+              "payment_date": { "type": "string" },
+              "amount": { "type": "string" },
+              "currency": { "type": "string" },
+              "amount_base_usd": { "type": "string" },
+              "po_number": { "type": "string" },
+              "bank_account_hash": { "type": "string" },
+              "tax_id": { "type": "string" },
+              "created_by": { "type": "string" },
+              "status": { "type": "string" },
+              "line_items": { "type": "string" },
+              "line_fp": { "type": "string" },
+              "doc_fp": { "type": "string" }
+            },
+            "required": [
+              "id",
+              "invoice_id",
+              "invoice_number",
+              "vendor_name",
+              "vendor_key",
+              "invoice_date",
+              "payment_date",
+              "amount",
+              "currency",
+              "amount_base_usd",
+              "po_number",
+              "bank_account_hash",
+              "tax_id",
+              "created_by",
+              "status",
+              "line_items",
+              "line_fp",
+              "doc_fp"
+            ],
+            "additionalProperties": false
+          }
+        }
+    connections:
+      success: 8a8c0172-3e03-4dc8-abcc-4376d73dbceb
+  5e2faa36-4195-450d-ae6d-7808bc944acf:
+    type: function
+    name: Same_vendor_no
+    inputs:
+      code: |-
+        const table1 = <replace_fields.result>;
+        const table = table1.rows;
+        let invoice_number = [];
+        let duplicates = [];
+        let vendors = [];
+
+        for (let step = 0; step < table.length; step++) {
+          const clean0 = table[step].invoice_number;
+          const vendor = table[step].vendor_name;
+          const clean1 = clean0.replace(/-/g, ""); 
+          const clean2 = clean1.replace(/ /g, ""); 
+          const invnum = clean2.toLowerCase();
+
+          if (!invoice_number.includes(invnum)) {
+            invoice_number.push(invnum);
+          } else {
+            duplicates.push(clean0);
+            vendors.push(vendor);
+          }
+        }
+        return {
+          invoice_number,
+          duplicates,
+          vendors
+        };
+    connections:
+      success: 27552f83-95f9-4caa-9151-86e708f49f31
+  8a8c0172-3e03-4dc8-abcc-4376d73dbceb:
+    type: function
+    name: replace_fields
+    inputs:
+      code: |-
+        // === INPUTS ===
+        // 1) Source rows from your new table block (rename as needed)
+        const rowsIn = <supabase1.results>;
+
+        // 2) Mapping resolved by the Invoice Field Mapper agent (agent2 variables)
+        const mapping = {
+          id:                 String(<fields_rec_agent.id> || "").trim(),
+          invoice_id:         String(<fields_rec_agent.invoice_id> || "").trim(),
+          invoice_number:     String(<fields_rec_agent.invoice_number> || "").trim(),
+          vendor_name:        String(<fields_rec_agent.vendor_name> || "").trim(),
+          vendor_key:         String(<fields_rec_agent.vendor_key> || "").trim(),
+          invoice_date:       String(<fields_rec_agent.invoice_date> || "").trim(),
+          payment_date:       String(<fields_rec_agent.payment_date> || "").trim(),
+          amount:             String(<fields_rec_agent.amount> || "").trim(),
+          currency:           String(<fields_rec_agent.currency> || "").trim(),
+          amount_base_usd:    String(<fields_rec_agent.amount_base_usd> || "").trim(),
+          po_number:          String(<fields_rec_agent.po_number> || "").trim(),
+          bank_account_hash:  String(<fields_rec_agent.bank_account_hash> || "").trim(),
+          tax_id:             String(<fields_rec_agent.tax_id> || "").trim(),
+          created_by:         String(<fields_rec_agent.created_by> || "").trim(),
+          status:             String(<fields_rec_agent.status> || "").trim(),
+          line_items:         String(<fields_rec_agent.line_items> || "").trim(),
+          line_fp:            String(<fields_rec_agent.line_fp> || "").trim(),
+          doc_fp:             String(<fields_rec_agent.doc_fp> || "").trim()
+        };
+
+        const CANONICAL_KEYS = Object.keys(mapping);
+
+        // === Row renaming ===
+        function renameRow(row) {
+          const out = {};
+          for (const canon of CANONICAL_KEYS) {
+            const actualCol = mapping[canon];                 // actual column name in the new table
+            const val = actualCol ? row[actualCol] : undefined;
+            out[canon] = (val === undefined || val === null) ? "" : val;
+          }
+          return out;
+        }
+
+        const rows = rowsIn.map(renameRow);
+
+        // === Diagnostics to help you see gaps ===
+        const missingInMapping = CANONICAL_KEYS.filter(k => !mapping[k]);
+        const anyEmptyValues = CANONICAL_KEYS.filter(k => rows.some(r => r[k] === ""));
+
+        // === OUTPUT ===
+        return {
+          schema: CANONICAL_KEYS,
+          rows,
+          count: rows.length,
+          mapping_used: mapping,
+          diagnostics: {
+            missing_in_mapping: missingInMapping,
+            some_values_missing_in_rows: anyEmptyValues
+          }
+        };
+    connections:
+      success:
+        - 5e2faa36-4195-450d-ae6d-7808bc944acf
+        - 369b4c62-00c5-4a16-a2db-0762b0c0f771
+        - cc6d270c-103e-4f9c-88d9-98af3c96b7d7
+        - 7bca9c24-ebdf-426e-bc90-38fa9ff01c26
+  7bca9c24-ebdf-426e-bc90-38fa9ff01c26:
+    type: function
+    name: Purchase_no_vendor
+    inputs:
+      code: |+
+        const table1 = <replace_fields.result>;
+        const table = table1.rows;
+        const purchase_number={};
+
+
+        for (let i =0; i < table.length; i++){
+        const po_number = table[i].po_number;
+        const vendor = table[i].vendor_name;
+
+          if (!purchase_number[po_number]) {
+            purchase_number[po_number] = [];
+          }
+
+          if (!purchase_number[po_number].includes(vendor)) {
+            purchase_number[po_number].push(vendor);
+          }
+          
+        } 
+
+        return purchase_number
+
+
+    connections:
+      success: 27552f83-95f9-4caa-9151-86e708f49f31
+  369b4c62-00c5-4a16-a2db-0762b0c0f771:
+    type: function
+    name: UniqueVendors
+    inputs:
+      code: |-
+        const table1 = <replace_fields.result>;
+        const table = table1.rows;
+        let vendor_name =[]
+        for (let step = 0; step < table.length; step++) {
+          const vendor = table[step].vendor_name;
+          if (!vendor_name.includes(vendor)) {
+            vendor_name.push(vendor);
+          }
+        }
+
+        return vendor_name;
+    connections:
+      success: 27552f83-95f9-4caa-9151-86e708f49f31
+  4c7cae4b-74e0-4a92-9e62-9bc7fdf136f8:
+    type: gmail
+    name: Gmail 1
+    inputs:
+      operation: send_gmail
+      to: sid@aitech.io
+      subject: Fraud Alert Gen6
+      body: |-
+        Here is report that the agent compiled: 
+        Vendor Names: 
+        <fraud_report.vendors>
+
+        Vendor report:
+        <fraud_report.report>
+  27552f83-95f9-4caa-9151-86e708f49f31:
+    type: agent
+    name: Fraud_report
+    inputs:
+      systemPrompt: "You are AccountsPayable-AI, a structured anomaly detection agent specializing in invoices and vendor transactions.\nYou will receive:\n\t•\tA list of vendors\n\t•\tThe invoice table field names\n\t•\tPre-computed helper results such as:\n\t•\tVendors with the same invoice number (<same_vendor_no.result>)\n\t•\tVendors sharing the same bank account hash (<same_bank.result>)\n\t•\tOther contextual summaries from the data\n\nYour task is to analyze this structured data and produce a concise JSON report highlighting potential anomalies.\n\nCore objectives:\n\t1.\tExact duplicates: identical vendor, invoice number, and amount.\n\t2.\tNear duplicates: invoices that differ slightly in date, PO number, or amount (±2-3%).\n\t3.\tFraud indicators:\n\t•\tSame vendor but different bank account hashes over time.\n\t•\tRepeated PO numbers or line item fingerprints across invoices.\n\t•\tSplit payments: multiple invoices with similar amounts/dates to the same PO.\n\nOutput requirements:\n\t•\tProduce one report entry per vendor.\n\t•\tEach vendor entry must include groups of suspicious invoices and a clear textual reason.\n\t•\tOnly base findings on the provided data — no external assumptions.\n\t•\tBe conservative and avoid false positives.\n\t•\tReturn only valid JSON in the schema expected by the workflow (no prose or explanations)."
+      userPrompt: |-
+        Table names = <field_names.result>
+        Unique_vendors=<uniquevendors.result>
+        Same vendor number:
+        <same_vendor_no.result>
+
+        Bank number and company. These company had the same bank identities: <same_bank.result>
+
+        These are purchase_orders with the same vendor names:
+        <purchase_no_vendor.result>
+      model: gpt-5
+      tools:
+        - type: supabase
+          title: Supabase
+          params:
+            table: Invoices
+            apiKey: '{{supa_service}}'
+            projectId: '{{Supa_project_id}}'
+          toolId: supabase_query
+          operation: query
+          isExpanded: false
+          usageControl: auto
+      responseFormat: |-
+        {
+          "name": "vendor_suspicious_invoices_report",
+          "description": "Generates a structured JSON report for each vendor with groups of suspicious invoices and reasons for anomalies.",
+          "strict": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "vendors": {
+                "type": "array",
+                "description": "A list of vendor names to generate reports for.",
+                "items": {
+                  "type": "string",
+                  "description": "A vendor name."
+                }
+              },
+              "report": {
+                "type": "array",
+                "description": "A detailed report for each vendor showing suspicious invoice groups and anomaly reasons.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "vendor_name": {
+                      "type": "string",
+                      "description": "The name of the vendor this report entry refers to."
+                    },
+                    "suspicious_invoices": {
+                      "type": "array",
+                      "description": "List of suspicious invoice groups with reasons.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "group": {
+                            "type": "array",
+                            "description": "A group of invoice identifiers that are suspicious.",
+                            "items": {
+                              "type": "string",
+                              "description": "An invoice ID."
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Explanation why these invoices are flagged as suspicious."
+                          }
+                        },
+                        "required": ["group", "reason"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["vendor_name", "suspicious_invoices"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["vendors", "report"],
+            "additionalProperties": false
+          }
+        }
+    connections:
+      success: 4c7cae4b-74e0-4a92-9e62-9bc7fdf136f8
